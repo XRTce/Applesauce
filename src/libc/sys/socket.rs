@@ -155,8 +155,13 @@ struct SocketHostObject {
     udp_socket: Option<UdpSocket>,
 }
 
+#[cfg(target_os = "ios")]
+mod nearby;
+
 #[derive(Default)]
 pub struct State {
+    #[cfg(target_os = "ios")]
+    discovery: HashMap<i32, nearby::Discovery>,
     sockets: HashMap<i32, SocketHostObject>,
 }
 impl State {
@@ -552,6 +557,15 @@ fn bind(
                         .get_mut(&socket)
                         .unwrap()
                         .udp_socket = Some(host_socket);
+                    #[cfg(target_os = "ios")]
+                    if env.options.network_access
+                        && socket_address.port() == nearby::PORT
+                        && env.bundle.bundle_identifier() == "com.gameloft.Sandstorm2"
+                    {
+                        State::get_mut(env)
+                            .discovery
+                            .insert(socket, nearby::Discovery::new(true));
+                    }
                 }
                 Err(e) => {
                     log!("bind: UdpSocket::bind({:?}) failed: {}", socket_address, e);
@@ -1344,9 +1358,8 @@ fn sendto(
                     .unwrap()
                     .udp_socket = Some(host_socket);
             }
-            let udp_socket = env
-                .libc_state
-                .socket
+            let state = &mut env.libc_state.socket;
+            let udp_socket = state
                 .sockets
                 .get(&socket)
                 .unwrap()
@@ -1357,6 +1370,18 @@ fn sendto(
                 assert!(udp_socket.local_addr().unwrap().ip().is_unspecified());
             }
             let buf = env.mem.bytes_at(buffer.cast(), length);
+            #[cfg(target_os = "ios")]
+            if env.options.network_access
+                && nearby::is_search(socket_address, length)
+                && env.bundle.bundle_identifier() == "com.gameloft.Sandstorm2"
+            {
+                let discovery = state
+                    .discovery
+                    .entry(socket)
+                    .or_insert_with(|| nearby::Discovery::new(false));
+                discovery.query(udp_socket, buf);
+                return length as i32;
+            }
             match udp_socket.send_to(buf, socket_address) {
                 Ok(written) => written,
                 // FIX: was unimplemented!() — return EAGAIN so the app's
@@ -1516,5 +1541,7 @@ pub const FUNCTIONS: FunctionExports = &[
 
 /// A helper to close a socket, not a part of API
 pub fn close_socket(env: &mut Environment, socket: i32) -> bool {
+    #[cfg(target_os = "ios")]
+    State::get_mut(env).discovery.remove(&socket);
     State::get_mut(env).sockets.remove(&socket).is_none()
 }
