@@ -2,93 +2,74 @@
   <img src="branding/banner.png" alt="Applesauce — A playful emulator for iOS" width="760">
 </p>
 
-# Applesauce
+# Applesauce for iOS · XRTce fork
 
-**A playful emulator for iOS.** It plays supported 32-bit iPhone games on modern
-iPhones — **no jailbreak required**, though JIT is. It installs and runs on
-iPadOS too, but every game runs as an iPhone guest for now: the core's iPad
-device families are not yet reachable from the app.
+Play supported 32-bit iPhone games on modern iPhones and iPads. The
+**[no-JIT IPA](https://github.com/XRTce/Applesauce/releases/latest/download/Applesauce-NoJIT.ipa)**
+uses a software ARM interpreter and the HyperHLE core. Once installed, it
+can launch games without a debugger, a computer, or a jailbreak.
 
-Applesauce is an **unaffiliated fork**. The emulation is entirely the work of
-[touchHLE](https://github.com/touchHLE/touchHLE) and its fork
-[HyperHLE](https://github.com/HyperHLE/HyperHLE); this project is the iOS app
-built around them — the interface, the build system and the packaging. Neither
-project is connected to Applesauce or endorses it, so please report problems
-here rather than to them. No games or Apple software are included.
+[Release notes and checksums](https://github.com/XRTce/Applesauce/releases) ·
+[Upstream Applesauce](https://github.com/johnny901901901/Applesauce)
 
-**One app, two emulator cores.** They support different sets of games, so both
-ship inside the app and you choose which one runs each game:
+## Install and play
 
-| Core | Version | |
-| --- | --- | --- |
-| **HyperHLE** | [v1.0.6](https://github.com/HyperHLE/HyperHLE) | Runs more games, including The Sims Medieval |
-| **touchHLE** | 0.2.3 | The original emulator |
+1. Download `Applesauce-NoJIT.ipa` above. The app targets iOS and iPadOS 15
+   or later. Use iLoader or another signing tool to sign and sideload it.
+2. Open Applesauce and import your own compatible, decrypted 32-bit game IPA.
+   Use the original game file, without an ARM64 wrapper. Games are not included.
+3. Start with **Resolution Scale** off. On an iPhone 17 this made a large
+   difference in both games listed below. Performance varies by game and device.
 
-Neither is strictly better. Set the default in Settings, or touch and hold a game
-in your library to give that game its own core.
+The release keeps the upstream bundle identifier. Back up your library and
+saves before upgrading, especially if you change signing tools or accounts.
+The usual signing expiration and refresh requirements still apply.
 
-| | |
+## What changed
+
+| Feature | Scope |
 | --- | --- |
-| Latest build | 0.4.1 |
-| Emulator cores | HyperHLE v1.0.6 and touchHLE 0.2.3, switchable per game |
-| Minimum iOS | 15.0 |
-| Tested on | iPhone 16 Pro, iOS 27 beta 4 (24A5390f) |
-| JIT | Required each time the app starts as a new process |
-| Games | Not included — bring your own decrypted 32-bit IPA |
+| Software ARM interpreter | The downloadable IPA runs HyperHLE without JIT. Instruction support is experimental. |
+| Graphics fixes | Clips terrain and sky triangles to address blue bars and missing geometry in Gangstar 2 and Modern Combat 2. |
+| Local Wi-Fi | Adds Wi-Fi detection and Bonjour match discovery for Modern Combat 2. |
 
-## Install With AltStore Classic
+These changes were developed with **Gangstar 2: Miami Vindication** (1.1.6)
+and **Modern Combat 2: Black Pegasus** (1.2.6). Other 32-bit games may work.
+The original development build ran both games and completed two-player
+matches in iOS simulators. The backport in this fork still needs gameplay
+verification on physical phones.
 
-In AltStore Classic, open **Sources → +** and paste the
-[Applesauce source](https://raw.githubusercontent.com/johnny901901901/Applesauce/ios-host/distribution/altstore-source.json) URL:
+## Modern Combat 2 multiplayer
 
-```text
-https://raw.githubusercontent.com/johnny901901901/Applesauce/ios-host/distribution/altstore-source.json
+1. Install this build on both phones, import the same game version, and
+   connect both devices to the same Wi-Fi network.
+2. Turn on **Network Access** in Applesauce before launching the game.
+   Allow **Local Network** when iOS asks on each phone.
+3. On the host, choose **Multiplayer → Local Wi-Fi → Create Game** and start
+   the map. On the other phone, choose **Find Game** and tap the host.
+
+If the list stays empty, check the Local Network permission in iOS Settings
+and reopen the multiplayer menu. Guest Wi-Fi networks may block Bonjour or
+prevent devices from talking to each other. Bluetooth multiplayer and online
+matchmaking are outside the scope of this fix.
+
+## Build the no-JIT IPA
+
+On macOS, install Xcode, Rust, CMake, and Ninja. Select the full Xcode
+developer directory and run the following commands.
+
+```sh
+git clone --recurse-submodules https://github.com/XRTce/Applesauce.git
+cd Applesauce
+rustup target add aarch64-apple-ios
+sh platform/ios/scripts/build-sdl-shared.sh iphoneos
+APPLESAUCE_INTERPRETER=1 sh platform/ios/scripts/build-host.sh iphoneos Release
+sh platform/ios/scripts/package-ipa.sh "$PWD/Applesauce-NoJIT.ipa"
 ```
 
-Install **Applesauce** from the source. Future releases appear in AltStore,
-so you can update without downloading each IPA manually. Normal signing,
-refresh and JIT requirements still apply. This source is for **AltStore Classic**;
-the TrollStore builds remain separate downloads.
-
-**[Installation and JIT setup](platform/ios/README.md#install-the-unsigned-ipa)**
-
-## Which build do I want?
-
-JIT is the thing that decides this, not the app. Pick the row that matches your
-device:
-
-| Your iOS | Download | How JIT gets enabled |
-| --- | --- | --- |
-| 17.4 or newer | `Applesauce-iOS-unsigned.ipa` | Sideload with AltStore, then StikDebug's bolt button in the app |
-| 15.0–17.0, TrollStore installed | `Applesauce-iOS-trollstore.ipa` | TrollStore's **Enable JIT**, before each session |
-| 15.0–17.0, TrollStore, **A11 or older** (iPhone X / 8 and earlier) | `Applesauce-iOS-trollstore-permanent-jit.ipa` | Already on, and stays on |
-| 17.0.1–17.3 | — | Neither TrollStore nor StikDebug reaches these. AltJIT with a computer attached is the only route |
-
-**The permanent-JIT build crashes on launch on A12 and newer** (iPhone XS/XR
-onwards) — iOS 15 bans the entitlement it carries. Use the ordinary TrollStore
-build there.
-
-**iOS 15 and 16 have not been tested by this project's developer**, who has one
-iPhone on iOS 27. That support is back-ported from
-[nerivalaitis](https://github.com/nerivalaitis)' work, which was tested on iOS
-15. Below iOS 16 the app also has to drive rotation a different way, so if a
-landscape game misbehaves there, that is the first thing to say in a report.
-
-## Upgrading from touchHLE for iOS
-
-This project was called *touchHLE for iOS* up to 0.3.0. 0.4.0 renames it to
-Applesauce and changes the bundle identifier, so it installs **alongside** the
-old app instead of replacing it, with an empty game library.
-
-To bring your games across, open Files and go to *On My iPhone*. The old app's
-folder is named after whichever version you have — *HyperHLE* for 0.2.0 and
-0.3.0, *touchHLE* for 0.1.0. Copy both `touchHLE_apps` (games) and
-`touchHLE_sandbox` (saves) into the *Applesauce* folder. Copy
-`touchHLE_options.txt` too if you customized game options. Check that your games
-and saves work in Applesauce before deleting the old app.
-App-wide settings and per-game core selections are stored in the old app's
-preferences and must be set again. Do not replace an existing Applesauce saves
-folder without backing it up first.
+Source builds default to Dynarmic when the interpreter flag is omitted.
+The optional second core still requires JIT. See the [upstream build
+guide](platform/ios/README.md#build-from-source) for those configurations.
 
 ## Screenshots
 
@@ -98,108 +79,10 @@ folder without backing it up first.
 
 Games shown are not included and must be supplied by you.
 
-## Install
-
-Download the IPA for your device from the
-[latest release](https://github.com/johnny901901901/Applesauce/releases) — see
-[Which build do I want?](#which-build-do-i-want) above.
-
-`Applesauce-iOS-unsigned.ipa` is sideloaded with AltStore Classic, or built and
-signed yourself in Xcode; enable JIT with
-[StikDebug](https://github.com/StephenDev0/StikDebug) + LocalDevVPN, or AltJIT.
-The two `-trollstore` IPAs are installed by TrollStore, which grants the memory
-entitlements older devices need and, on the ordinary one, the **Enable JIT**
-option.
-
-**[Full install, JIT, import and troubleshooting guide →](platform/ios/README.md)**
-
-A free Apple account works, with Apple's usual seven-day signing limit. A paid
-developer account signs for longer but does not remove the JIT requirement.
-
-## What works
-
-Tested on the **HyperHLE** core, on an iPhone 16 Pro running iOS 27 beta 4
-(build 24A5390f). Exact app versions matter — the same game can behave very
-differently between releases, and between the two cores:
-
-| Game | Version | Status |
-| --- | --- | --- |
-| Flappy Bird | 1.1.0 | Playable, including at 2x–4x resolution scale |
-| Touch & Go | 1.1 | Playable at all resolution settings |
-| Tony Hawk's Pro Skater 2 | 1.2.1 | Playable |
-| Wolfenstein RPG | 1.1.1 | Playable |
-| Mirror's Edge | 1.4.72 | Playable |
-| The Sims Medieval | 1.0.1 | Playable, but see below |
-
-Only one device has been tested, and only on an iOS **beta**. No shipping iOS
-release has been verified yet, so reports from stable iOS 17.4+ are especially
-useful — and reports from iOS 15 and 16, which nobody here can test at all, more
-so.
-
-## Known issues
-
-- **The Sims Medieval:** no keyboard appears when naming your Sim or your kingdom,
-  so those names cannot be entered. The game is still playable past those screens —
-  the confirm control sits near the top-right corner rather than where it is drawn.
-- JIT is required; there is no interpreter fallback.
-- Games rendering through an offscreen texture gain no extra detail from resolution
-  scaling, which is applied only where it is safe to do so.
-- A high rating in the [compatibility database](https://appdb.touchhle.org/)
-  describes touchHLE generally and does not guarantee behaviour through this app.
-- Some games run under one core and not the other. Call of Duty: Zombies has been
-  reported working under touchHLE 0.2.3 but not under HyperHLE. If a game fails,
-  switch its core and try again before reporting it.
-
-## Reporting a game
-
-[Open an issue](https://github.com/johnny901901901/Applesauce/issues/new/choose) using
-the compatibility report form. Please include the exact app version, your iPhone
-model and iOS version, whether JIT was enabled, the Applesauce version, and a log
-excerpt (`touchHLE_log.txt`, reachable in Files under *On My iPhone → Applesauce*).
-
-**Do not post IPA files or links to them, pairing files, signing certificates,
-provisioning profiles or device backups.**
-
-## Building
-
-See [platform/ios/README.md](platform/ios/README.md#build-from-source). In short:
-
-```sh
-git clone --recurse-submodules https://github.com/johnny901901901/Applesauce.git
-cd Applesauce
-sh platform/ios/scripts/build-sdl-shared.sh iphoneos
-sh platform/ios/scripts/build-host.sh iphoneos Release
-```
-
-To produce the release IPAs (the TrollStore ones need `brew install ldid`):
-
-```sh
-sh platform/ios/scripts/package-ipa.sh
-sh platform/ios/scripts/package-ipa.sh --trollstore
-sh platform/ios/scripts/package-ipa.sh --trollstore-permanent-jit
-```
-
-That builds an app carrying the HyperHLE core alone. For the touchHLE core as
-well, check out [`johnny901901901/touchHLE`](https://github.com/johnny901901901/touchHLE)
-at branch `ios-core-dylib` beside it and point the build at it:
-
-```sh
-TOUCHHLE_CORE_REPO=../touchHLE sh platform/ios/scripts/build-host.sh iphoneos Release
-```
-
-The app ships whichever cores were built; the picker appears only when there is
-more than one.
-
-`vendor/dynarmic` points at a fork carrying the changes needed to run the arm64 JIT
-inside a signed iOS app (MAP_JIT / W^X handling), so the `--recurse-submodules` part
-matters.
-
-Core file and folder names (`touchHLE_apps`, `touchHLE_options.txt`,
-`touchHLE_log.txt`) keep their upstream spelling on purpose: both cores read them
-by name, and renaming them would break every existing library.
-
 ## Credits
 
+- [Applesauce](https://github.com/johnny901901901/Applesauce) by johnny901901901 provides the iOS host.
+- The software CPU adapts the MPL-2.0 [ARM interpreter](https://github.com/moleworld-dev/touchhle-arm-interpreter/tree/c3df30cc84f64c618f0fef234b1792c8d2bafa8a).
 - [touchHLE](https://github.com/touchHLE/touchHLE) — the original emulator, and the
   work this rests on entirely.
 - [HyperHLE](https://github.com/HyperHLE/HyperHLE) — the compatibility fork used as

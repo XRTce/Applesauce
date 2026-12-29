@@ -1,5 +1,7 @@
 # Applesauce — Install, JIT And Troubleshooting Guide
 
+> **XRTce fork** — For the no-JIT release, follow the [installation and multiplayer guide](../../README.md). The Dynarmic and JIT instructions below describe the upstream configuration.
+
 Applesauce is a native iOS app that plays supported 32-bit iPhone games on modern devices, through high-level emulation and the Dynarmic CPU backend.
 
 The emulation is not this project's work. Applesauce ships two emulator cores — [HyperHLE](https://github.com/HyperHLE/HyperHLE) v1.0.6, a fork of touchHLE with broader game compatibility, and [touchHLE](https://github.com/touchHLE/touchHLE) 0.2.3 upstream — and adds the iOS app around them: the interface, the build system and the packaging. Applesauce is an unaffiliated fork, is not endorsed by either project, and includes no games or Apple software.
