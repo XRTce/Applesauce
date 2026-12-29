@@ -1414,6 +1414,8 @@ fn glDrawArrays(env: &mut Environment, mode: GLenum, first: GLint, count: GLsize
         }
     })
 }
+mod clip;
+
 fn glDrawElements(
     env: &mut Environment,
     mode: GLenum,
@@ -1446,6 +1448,15 @@ fn glDrawElements(
             }
         }
     }
+    let clip_terrain = cfg!(target_os = "ios")
+        && mode == gles11::TRIANGLES
+        && type_ == gles11::UNSIGNED_SHORT
+        && (3..=65535).contains(&count)
+        && count % 3 == 0
+        && matches!(
+            env.bundle.bundle_identifier(),
+            "com.gameloft.Gangstar2" | "com.gameloft.Sandstorm2"
+        );
     with_ctx_and_mem(env, |gles, mem| unsafe {
         let disabled_arrays = guard_client_vertex_arrays(gles, mem);
         let fog_state_backup = clamp_fog_state_values(gles);
@@ -1464,13 +1475,16 @@ fn glDrawElements(
             gles.Disable(0x0b44); // GL_CULL_FACE
         }
 
+        let clipped = clip_terrain && clip::draw(gles, mem, indices, count).is_some();
         let indices = translate_pointer_or_offset_to_host(
             gles,
             mem,
             indices,
             gles11::ELEMENT_ARRAY_BUFFER_BINDING,
         );
-        gles.DrawElements(mode, count, type_, indices);
+        if !clipped {
+            gles.DrawElements(mode, count, type_, indices);
+        }
         restore_fog_state_values(gles, fog_state_backup);
         for index in disabled_arrays {
             gles.EnableVertexAttribArray(index);
