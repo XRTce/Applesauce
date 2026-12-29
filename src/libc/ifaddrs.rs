@@ -39,33 +39,100 @@ unsafe impl SafeRead for ifaddrs {}
 // getifaddrs / freeifaddrs
 // ---------------------------------------------------------------------------
 
-/// `int getifaddrs(struct ifaddrs **ifap)`
-///
-/// Returns success (0) with an empty interface list (*ifap = NULL).
-/// Network-aware apps interpret an empty list as "no network interfaces
-/// available" and gracefully fall back to offline mode, which is the
-/// correct behavior for an emulator that doesn't expose host networking.
-fn getifaddrs(env: &mut Environment, ifap: MutPtr<MutPtr<ifaddrs>>) -> i32 {
-    // Write NULL into *ifap — an empty linked list means no interfaces.
-    if !ifap.is_null() {
-        env.mem.write(ifap, MutPtr::null());
-    }
-
-    log_dbg!("getifaddrs() => 0 (empty list, no interfaces exposed to guest)");
-    0 // success
+#[cfg(target_os = "ios")]
+pub(crate) struct Wifi {
+    pub ip: std::net::Ipv4Addr,
+    pub netmask: std::net::Ipv4Addr,
+    pub broadcast: Option<std::net::Ipv4Addr>,
+    flags: u32,
 }
 
-/// `void freeifaddrs(struct ifaddrs *ifa)`
-///
-/// Since our `getifaddrs` never allocates anything, this is a no-op. If a
-/// future implementation does allocate, the deallocation logic belongs here.
-fn freeifaddrs(_env: &mut Environment, ifa: MutPtr<ifaddrs>) {
-    if !ifa.is_null() {
-        // Future: walk the linked list and free each node + name string.
-        log!(
-            "TODO: freeifaddrs({:#x}) – list was not allocated by us, ignoring",
-            ifa.to_bits()
-        );
+#[cfg(target_os = "ios")]
+pub(crate) fn wifi() -> Option<Wifi> {
+    use ::libc::{freeifaddrs, getifaddrs, sockaddr, sockaddr_in, AF_INET, IFF_UP};
+    use std::{ffi::CStr, net::Ipv4Addr};
+    unsafe fn address(p: *const sockaddr) -> Option<Ipv4Addr> {
+        if p.is_null() || (*p).sa_family as i32 != AF_INET {
+            return None;
+        }
+        Some(Ipv4Addr::from(
+            (*p.cast::<sockaddr_in>()).sin_addr.s_addr.to_ne_bytes(),
+        ))
+    }
+    // Only expose active Wi-Fi. Cellular and VPN addresses stay private.
+    unsafe {
+        let mut head = std::ptr::null_mut();
+        if getifaddrs(&mut head) != 0 {
+            return None;
+        }
+        let mut result = None;
+        let mut cursor = head;
+        while let Some(entry) = cursor.as_ref() {
+            cursor = entry.ifa_next;
+            if entry.ifa_flags & IFF_UP as u32 == 0
+                || entry.ifa_name.is_null()
+                || CStr::from_ptr(entry.ifa_name).to_bytes() != b"en0"
+            {
+                continue;
+            }
+            if let (Some(ip), Some(netmask)) = (address(entry.ifa_addr), address(entry.ifa_netmask))
+            {
+                result = Some(Wifi {
+                    ip,
+                    netmask,
+                    broadcast: address(entry.ifa_dstaddr),
+                    flags: entry.ifa_flags,
+                });
+                break;
+            }
+        }
+        freeifaddrs(head);
+        result
+    }
+}
+
+/// Return one contiguous allocation for the node, name and IPv4 addresses.
+fn getifaddrs(env: &mut Environment, ifap: MutPtr<MutPtr<ifaddrs>>) -> i32 {
+    if ifap.is_null() {
+        return -1;
+    }
+    env.mem.write(ifap, MutPtr::null());
+    #[cfg(target_os = "ios")]
+    if env.options.network_access {
+        if let Some(iface) = wifi() {
+            let size = crate::mem::guest_size_of::<ifaddrs>();
+            let block = env.mem.alloc(size + 4 + 3 * 16).cast::<u8>();
+            let name = block + size;
+            env.mem.bytes_at_mut(name, 4).copy_from_slice(b"en0\0");
+            let mut store = |offset, ip: std::net::Ipv4Addr| {
+                let ptr = name + offset;
+                let mut bytes = [0u8; 16];
+                bytes[0] = 16;
+                bytes[1] = 2;
+                bytes[4..8].copy_from_slice(&ip.octets());
+                env.mem.bytes_at_mut(ptr, 16).copy_from_slice(&bytes);
+                ptr.to_bits()
+            };
+            let node = ifaddrs {
+                ifa_next: MutPtr::null(),
+                ifa_name: name.cast_const(),
+                ifa_flags: iface.flags,
+                ifa_addr: store(4u32, iface.ip),
+                ifa_netmask: store(20u32, iface.netmask),
+                ifa_broadaddr: iface.broadcast.map_or(0, |ip| store(36u32, ip)),
+                ifa_data: 0,
+            };
+            env.mem.write(block.cast(), node);
+            env.mem.write(ifap, block.cast());
+        }
+    }
+    0
+}
+
+fn freeifaddrs(_env: &mut Environment, _ifa: MutPtr<ifaddrs>) {
+    #[cfg(target_os = "ios")]
+    if !_ifa.is_null() {
+        _env.mem.free(_ifa.cast());
     }
 }
 

@@ -38,6 +38,7 @@ pub const CLASSES: ClassExports = objc_classes! {
 #[derive(Default)]
 struct SCNetworkReachabilityHostObject {
     name: Option<String>,
+    wifi_probe: bool,
     callout: Option<GuestFunction>,
     context: MutVoidPtr,
 }
@@ -75,6 +76,7 @@ fn SCNetworkReachabilityCreateWithName(
         isa,
         Box::new(SCNetworkReachabilityHostObject {
             name: Some(name_str),
+            wifi_probe: false,
             callout: None,
             context: MutVoidPtr::null(),
         }),
@@ -85,7 +87,7 @@ fn SCNetworkReachabilityCreateWithName(
 fn SCNetworkReachabilityCreateWithAddress(
     env: &mut Environment,
     _allocator: CFAllocatorRef,
-    _address: ConstPtr<u8>,
+    address: ConstPtr<u8>,
 ) -> SCNetworkReachabilityRef {
     let isa = env
         .objc
@@ -94,6 +96,11 @@ fn SCNetworkReachabilityCreateWithAddress(
         isa,
         Box::new(SCNetworkReachabilityHostObject {
             name: None,
+            wifi_probe: !address.is_null()
+                && matches!(
+                    env.mem.get_bytes_fallible(address.cast(), 6),
+                    Some([_, 2, _, _, 169, 254])
+                ),
             callout: None,
             context: MutVoidPtr::null(),
         }),
@@ -114,6 +121,7 @@ fn SCNetworkReachabilityCreateWithAddressPair(
         isa,
         Box::new(SCNetworkReachabilityHostObject {
             name: None,
+            wifi_probe: false,
             callout: None,
             context: MutVoidPtr::null(),
         }),
@@ -126,7 +134,26 @@ fn SCNetworkReachabilityGetFlags(
     _target: SCNetworkReachabilityRef,
     flags: MutPtr<SCNetworkReachabilityFlags>,
 ) -> bool {
-    // Принудительно говорим игре, что сеть доступна (Reachable)
+    if flags.is_null() || _target.is_null() {
+        return false;
+    }
+    #[cfg(target_os = "ios")]
+    if env
+        .objc
+        .borrow::<SCNetworkReachabilityHostObject>(_target)
+        .wifi_probe
+    {
+        let direct = env.options.network_access && crate::libc::ifaddrs::wifi().is_some();
+        env.mem.write(
+            flags,
+            if direct {
+                kSCNetworkReachabilityFlagsReachable | kSCNetworkReachabilityFlagsIsDirect
+            } else {
+                0
+            },
+        );
+        return true;
+    }
     env.mem.write(flags, kSCNetworkReachabilityFlagsReachable);
     true
 }

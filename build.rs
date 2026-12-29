@@ -12,6 +12,14 @@ fn rerun_if_changed(path: &Path) {
 }
 
 pub fn main() {
+    if std::env::var("CARGO_CFG_TARGET_OS").unwrap() == "ios" {
+        rerun_if_changed(Path::new("src/libc/sys/nearby.m"));
+        cc::Build::new()
+            .file("src/libc/sys/nearby.m")
+            .flag("-fobjc-arc")
+            .compile("touchhle_nearby");
+    }
+
     let out_dir = PathBuf::from(std::env::var("OUT_DIR").unwrap());
     let package_root = Path::new(env!("CARGO_MANIFEST_DIR"));
 
