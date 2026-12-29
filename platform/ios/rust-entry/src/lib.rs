@@ -40,6 +40,11 @@ fn run_touchhle(args: Vec<String>) -> i32 {
     }
 }
 
+/// Capability marker for hosts that also load JIT-only cores.
+#[cfg(feature = "interpreter")]
+#[no_mangle]
+pub static touchhle_ios_interpreter: u8 = 1;
+
 #[no_mangle]
 pub extern "C" fn touchhle_ios_request_exit() {
     touchHLE::request_host_exit();

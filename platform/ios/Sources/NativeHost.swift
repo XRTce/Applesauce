@@ -306,7 +306,9 @@ private final class GameLibrary: ObservableObject {
         analogTilt: Bool
     ) {
         guard !isLaunching, !isImporting, heldLaunch == nil else { return }
-        guard touchhle_ios_jit_available() else {
+        let kind = CoreSelection.kind(forBundleIdentifier: game.bundleIdentifier)
+        let softwareCPU = (try? EmulatorCore.load(kind))?.usesInterpreter == true
+        guard softwareCPU || touchhle_ios_jit_available() else {
             heldLaunch = HeldLaunch(
                 game: game,
                 scaleHack: scaleHack,

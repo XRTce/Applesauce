@@ -89,7 +89,12 @@ for command in cargo cmake ninja xcrun; do
     fi
 done
 
-if [ ! -d "$TOUCHHLE_BOOST_ROOT/boost" ]; then
+INTERPRETER=0
+if [ "$CORE_REPO" = "$REPO" ] && [ "${APPLESAUCE_INTERPRETER:-0}" = 1 ]; then
+    INTERPRETER=1
+fi
+
+if [ "$INTERPRETER" = 0 ] && [ ! -d "$TOUCHHLE_BOOST_ROOT/boost" ]; then
     echo "Boost headers were not found at $TOUCHHLE_BOOST_ROOT" >&2
     echo "Extract Boost into vendor/boost or set TOUCHHLE_BOOST_ROOT." >&2
     exit 1
@@ -132,6 +137,9 @@ if [ "$CONFIGURATION" = Release ]; then
     set -- "$@" --release
 fi
 
+if [ "$INTERPRETER" = 1 ]; then
+    set -- "$@" --no-default-features --features interpreter
+fi
 cargo "$@"
 
 if [ "$CONFIGURATION" = Release ]; then

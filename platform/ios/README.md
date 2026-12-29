@@ -354,6 +354,13 @@ when it changes, and both it and `embed-cores.sh` refuse to ship a core whose
 `minos` does not match the app's. A core built for a newer iOS than the app
 claims will not load at all on the devices the app says it supports.
 
+### Experimental ARM interpreter
+
+Set `APPLESAUCE_INTERPRETER=1` when invoking `build-host.sh` to build
+HyperHLE with the software ARM interpreter. This core can launch without
+JIT. The optional second core still requires JIT. Default builds use
+Dynarmic. Expect lower performance and incomplete instruction support.
+
 ### Simulator Build
 
 ```sh

@@ -62,6 +62,7 @@ enum CoreKind: String, CaseIterable, Identifiable {
 
 /// A loaded core dylib and the entry points looked up inside it.
 final class EmulatorCore {
+    let usesInterpreter: Bool
     typealias RunGame = @convention(c) (
         UnsafePointer<CChar>?, Int32, Int32, Int32, Int32
     ) -> Int32
@@ -120,6 +121,8 @@ final class EmulatorCore {
             let reason = dlerror().map { String(cString: $0) } ?? "unknown error"
             throw CoreLoadError(kind: kind, reason: reason)
         }
+        // Older cores use Dynarmic and have no interpreter marker.
+        usesInterpreter = dlsym(handle, "touchhle_ios_interpreter") != nil
         var loadedAllSymbols = false
         defer {
             if !loadedAllSymbols { dlclose(handle) }

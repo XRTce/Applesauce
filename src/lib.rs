@@ -29,6 +29,7 @@ mod log;
 mod abi;
 mod audio;
 mod bundle;
+#[cfg_attr(any(feature = "interpreter", not(feature = "dynarmic")), path = "cpu_software.rs")]
 mod cpu;
 mod debug;
 mod dyld;

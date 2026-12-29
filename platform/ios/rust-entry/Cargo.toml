@@ -11,5 +11,9 @@ publish = false
 name = "hyperhle_core"
 crate-type = ["cdylib"]
 
+[features]
+default = ["touchHLE/dynarmic"]
+interpreter = ["touchHLE/interpreter"]
+
 [dependencies]
 touchHLE = { path = "../../..", default-features = false, features = ["dynamic-sdl"] }
